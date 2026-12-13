@@ -1,0 +1,171 @@
+"""Room management: one Game + AI orchestrator + live WebSocket connections."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import random
+import time
+from typing import Optional
+
+from fastapi import WebSocket
+
+from .ai import AIOrchestrator
+from .engine import Game
+from .llm import LLMClient
+from .models import GameError, Phase, Timings
+
+log = logging.getLogger("mafia.room")
+
+TICK = 0.25
+AI_TICK = 0.5
+IDLE_TTL = 60 * 60 * 3  # drop rooms nobody touched for 3 hours
+
+
+class Room:
+    def __init__(self, game: Game, llm: Optional[LLMClient], pace: float):
+        self.game = game
+        self.ai = AIOrchestrator(game, llm=llm, pace=pace)
+        self.sockets: dict[str, set[WebSocket]] = {}
+        self.last_sent = -1
+        self.last_activity = time.time()
+        self._tasks: list[asyncio.Task] = []
+
+    # ---------------------------------------------------------- lifecycle
+    def start(self) -> None:
+        self._tasks = [asyncio.create_task(self._game_loop()), asyncio.create_task(self._ai_loop())]
+
+    def stop(self) -> None:
+        for t in self._tasks:
+            t.cancel()
+
+    async def _game_loop(self) -> None:
+        while True:
+            try:
+                self.game.tick()
+                await self.flush()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("game loop error")
+            await asyncio.sleep(TICK)
+
+    async def _ai_loop(self) -> None:
+        while True:
+            try:
+                await self.ai.step()
+                await self.flush()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("ai loop error")
+            await asyncio.sleep(AI_TICK)
+
+    # ---------------------------------------------------------- transport
+    async def connect(self, pid: str, ws: WebSocket) -> None:
+        self.sockets.setdefault(pid, set()).add(ws)
+        self.game.players[pid].connected = True
+        self.game._bump()
+        self.last_activity = time.time()
+        await self.flush(force=True)
+
+    async def disconnect(self, pid: str, ws: WebSocket) -> None:
+        conns = self.sockets.get(pid, set())
+        conns.discard(ws)
+        if not conns:
+            self.sockets.pop(pid, None)
+            if pid in self.game.players:
+                self.game.players[pid].connected = False
+                self.game._bump()
+        await self.flush()
+
+    async def flush(self, force: bool = False) -> None:
+        """Push each connected player their own filtered view when state changed."""
+        if not force and self.game.version == self.last_sent:
+            return
+        self.last_sent = self.game.version
+        for pid, conns in list(self.sockets.items()):
+            payload = {"type": "state", "state": self.game.view_for(pid)}
+            for ws in list(conns):
+                try:
+                    await ws.send_json(payload)
+                except Exception:
+                    conns.discard(ws)
+
+    async def handle(self, pid: str, data: dict) -> None:
+        """Dispatch a client action. Raises GameError for rule violations."""
+        g = self.game
+        self.last_activity = time.time()
+        kind = data.get("type")
+        if kind == "chat":
+            g.post_group(pid, str(data.get("text", "")))
+        elif kind == "dm":
+            g.post_dm(pid, str(data.get("to", "")), str(data.get("text", "")))
+        elif kind == "vote":
+            g.cast_vote(pid, str(data.get("target", "")))
+        elif kind == "night":
+            g.night_action(pid, str(data.get("target", "")))
+        elif kind == "ready":
+            g.set_ready(pid, bool(data.get("ready", True)))
+        elif kind == "ack_role":
+            g.ack_role(pid)
+        elif kind == "invite_ai":
+            g.fill_with_ai(pid)
+        elif kind == "clear_ai":
+            g.clear_ai(pid)
+        elif kind == "start":
+            g.start(pid)
+        elif kind == "ping":
+            return
+        else:
+            raise GameError("Unknown action.")
+        g.tick()
+        await self.flush()
+
+
+class GameManager:
+    def __init__(self, timings: Optional[Timings] = None, llm: Optional[LLMClient] = None, pace: Optional[float] = None):
+        self.rooms: dict[str, Room] = {}
+        self.timings = timings or Timings.from_env()
+        self.llm = llm if llm is not None else LLMClient.from_env()
+        self.pace = float(os.getenv("MAFIA_AI_PACE", "1.0")) if pace is None else pace
+        self._rng = random.Random()
+
+    def _new_id(self) -> str:
+        while True:
+            gid = f"MAF-{self._rng.randint(0, 999999):06d}"
+            if gid not in self.rooms:
+                return gid
+
+    def create(self, host_name: str):
+        self.sweep()
+        game = Game(self._new_id(), timings=Timings(**vars(self.timings)))
+        host = game.add_human(host_name, host=True)
+        room = Room(game, self.llm, self.pace)
+        self.rooms[game.id] = room
+        room.start()
+        return room, host
+
+    def get(self, game_id: str) -> Optional[Room]:
+        return self.rooms.get((game_id or "").strip().upper())
+
+    def join(self, game_id: str, name: str):
+        room = self.get(game_id)
+        if room is None:
+            raise GameError("We couldn't find a game with that code.")
+        player = room.game.add_human(name)
+        return room, player
+
+    def sweep(self) -> None:
+        now = time.time()
+        for gid, room in list(self.rooms.items()):
+            idle = now - room.last_activity > IDLE_TTL and not room.sockets
+            if idle:
+                room.stop()
+                del self.rooms[gid]
+
+    async def shutdown(self) -> None:
+        for room in self.rooms.values():
+            room.stop()
+        if self.llm:
+            await self.llm.aclose()
