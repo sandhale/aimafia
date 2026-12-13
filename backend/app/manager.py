@@ -14,18 +14,23 @@ from .ai import AIOrchestrator
 from .engine import Game
 from .llm import LLMClient
 from .models import GameError, Phase, Timings
+from .store import Store, make_store
 
 log = logging.getLogger("mafia.room")
 
 TICK = 0.25
 AI_TICK = 0.5
 IDLE_TTL = 60 * 60 * 3  # drop rooms nobody touched for 3 hours
+PERSIST_EVERY = 1.0  # seconds between database saves (only when something changed)
 
 
 class Room:
-    def __init__(self, game: Game, llm: Optional[LLMClient], pace: float):
+    def __init__(self, game: Game, llm: Optional[LLMClient], pace: float, store: Optional[Store] = None):
         self.game = game
-        self.ai = AIOrchestrator(game, llm=llm, pace=pace)
+        self.store = store or Store()
+        self.saved_version = -1
+        self._save_lock = asyncio.Lock()
+        self.ai = AIOrchestrator(game, llm=llm, pace=pace, typing=True)
         self.sockets: dict[str, set[WebSocket]] = {}
         self.last_sent = -1
         self.last_activity = time.time()
@@ -33,7 +38,11 @@ class Room:
 
     # ---------------------------------------------------------- lifecycle
     def start(self) -> None:
-        self._tasks = [asyncio.create_task(self._game_loop()), asyncio.create_task(self._ai_loop())]
+        self._tasks = [
+            asyncio.create_task(self._game_loop()),
+            asyncio.create_task(self._ai_loop()),
+            asyncio.create_task(self._persist_loop()),
+        ]
 
     def stop(self) -> None:
         for t in self._tasks:
@@ -60,6 +69,31 @@ class Room:
             except Exception:
                 log.exception("ai loop error")
             await asyncio.sleep(AI_TICK)
+
+    async def _persist_loop(self) -> None:
+        while True:
+            await asyncio.sleep(PERSIST_EVERY)
+            try:
+                await self.persist()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("persist loop error")
+
+    async def persist(self, force: bool = False) -> None:
+        """Save the game if it changed (no-op without a database). Never raises into the game."""
+        if not self.store.enabled:
+            return
+        async with self._save_lock:
+            if not force and self.game.version == self.saved_version:
+                return
+            version = self.game.version
+            snapshot = self.game.to_snapshot()  # built on the event loop thread = consistent
+            try:
+                await asyncio.to_thread(self.store.save, snapshot)
+                self.saved_version = version
+            except Exception:
+                log.exception("could not save game %s (will retry)", self.game.id)
 
     # ---------------------------------------------------------- transport
     async def connect(self, pid: str, ws: WebSocket) -> None:
@@ -124,24 +158,68 @@ class Room:
 
 
 class GameManager:
-    def __init__(self, timings: Optional[Timings] = None, llm: Optional[LLMClient] = None, pace: Optional[float] = None):
+    def __init__(
+        self,
+        timings: Optional[Timings] = None,
+        llm: Optional[LLMClient] = None,
+        pace: Optional[float] = None,
+        store: Optional[Store] = None,
+    ):
         self.rooms: dict[str, Room] = {}
         self.timings = timings or Timings.from_env()
         self.llm = llm if llm is not None else LLMClient.from_env()
         self.pace = float(os.getenv("MAFIA_AI_PACE", "1.0")) if pace is None else pace
         self._rng = random.Random()
+        # An explicit store (tests) is used as-is; otherwise startup() builds one from DATABASE_URL.
+        self._auto_store = store is None
+        self.store: Store = store or Store()
+        self.restore_age = float(os.getenv("MAFIA_RESTORE_HOURS", "6")) * 3600
+
+    # ---------------------------------------------------------- persistence
+    async def startup(self) -> int:
+        """Connect to the database (if configured) and resume recent games. Returns games restored."""
+        if self._auto_store:
+            self.store = await asyncio.to_thread(make_store, os.getenv("DATABASE_URL"))
+        return await self.restore()
+
+    async def restore(self) -> int:
+        if not self.store.enabled:
+            return 0
+        try:
+            snapshots = await asyncio.to_thread(self.store.load_recent, self.restore_age)
+        except Exception:
+            log.exception("could not load saved games")
+            return 0
+        restored = 0
+        for snap in snapshots:
+            if snap["id"] in self.rooms:
+                continue
+            try:
+                game = Game.from_snapshot(snap)
+                self.store.prime(snap)
+                room = Room(game, self.llm, self.pace, self.store)
+                room.saved_version = game.version  # in-memory state == what is in the database
+                room.ai.rehydrate()
+                self.rooms[game.id] = room
+                room.start()
+                restored += 1
+            except Exception:
+                log.exception("could not restore game %s", snap.get("id"))
+        if restored:
+            log.info("Restored %d saved game(s) from the database", restored)
+        return restored
 
     def _new_id(self) -> str:
         while True:
             gid = f"MAF-{self._rng.randint(0, 999999):06d}"
-            if gid not in self.rooms:
+            if gid not in self.rooms and not self.store.exists(gid):  # codes stay unique across restarts
                 return gid
 
     def create(self, host_name: str):
         self.sweep()
         game = Game(self._new_id(), timings=Timings(**vars(self.timings)))
         host = game.add_human(host_name, host=True)
-        room = Room(game, self.llm, self.pace)
+        room = Room(game, self.llm, self.pace, self.store)
         self.rooms[game.id] = room
         room.start()
         return room, host
@@ -167,5 +245,8 @@ class GameManager:
     async def shutdown(self) -> None:
         for room in self.rooms.values():
             room.stop()
+        for room in self.rooms.values():  # final save so a clean restart loses nothing
+            await room.persist(force=True)
         if self.llm:
             await self.llm.aclose()
+        await asyncio.to_thread(self.store.close)

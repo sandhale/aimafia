@@ -1,6 +1,7 @@
 ﻿"""FastAPI entrypoint: REST for create/join, WebSocket for live play, static React build."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,8 +12,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .manager import GameManager
-from .models import GameError, Phase
+from .config import load_env
+
+load_env()  # must run before anything reads LLM_* / DATABASE_URL / MAFIA_* settings
+
+from .manager import GameManager  # noqa: E402
+from .models import GameError, Phase  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 
@@ -33,6 +38,14 @@ def _check_websocket_support() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _check_websocket_support()
+    restored = await manager.startup()
+    log = logging.getLogger("uvicorn.error")
+    log.info(
+        "ai.Mafia ready - database: %s, LLM chat: %s%s",
+        manager.store.kind,
+        f"on ({manager.llm.model})" if manager.llm else "off (template chat; set LLM_API_KEY to enable)",
+        f", resumed {restored} saved game(s)" if restored else "",
+    )
     yield
     await manager.shutdown()
 
@@ -50,7 +63,12 @@ def _session(room, player) -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "games": len(manager.rooms), "llm": manager.llm is not None}
+    return {
+        "ok": True,
+        "games": len(manager.rooms),
+        "llm": manager.llm is not None,
+        "database": manager.store.kind,
+    }
 
 
 @app.post("/api/games")
@@ -78,6 +96,17 @@ def game_info(game_id: str) -> dict:
         raise HTTPException(404, "We couldn't find a game with that code.")
     g = room.game
     return {"gameId": g.id, "phase": g.phase.value, "players": len(g.players), "open": g.phase == Phase.LOBBY and len(g.players) < 10}
+
+
+@app.get("/api/games/{game_id}/summary")
+async def game_summary(game_id: str) -> dict:
+    """Saved summary of a game. Roles and human/AI identities appear only once the game has ended."""
+    if not manager.store.enabled:
+        raise HTTPException(404, "Game history needs a database (set DATABASE_URL).")
+    summary = await asyncio.to_thread(manager.store.summary, game_id.strip().upper())
+    if summary is None:
+        raise HTTPException(404, "We couldn't find a saved game with that code.")
+    return summary
 
 
 @app.websocket("/ws/{game_id}")

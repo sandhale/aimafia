@@ -14,10 +14,15 @@ import subprocess
 import sys
 
 REQUIRED = {"fastapi": "fastapi", "uvicorn": "uvicorn[standard]", "websockets": "websockets", "httpx": "httpx"}
+# Only needed when DATABASE_URL is set (persistence is optional).
+DATABASE_REQUIRED = {"sqlalchemy": "sqlalchemy>=2.0", "psycopg": "psycopg[binary]>=3.1"}
 
 
 def ensure_dependencies() -> None:
-    missing = [pkg for mod, pkg in REQUIRED.items() if importlib.util.find_spec(mod) is None]
+    wanted = dict(REQUIRED)
+    if os.getenv("DATABASE_URL"):
+        wanted.update(DATABASE_REQUIRED)
+    missing = [pkg for mod, pkg in wanted.items() if importlib.util.find_spec(mod) is None]
     if not missing:
         return
     print(f"[run.py] Installing missing packages into {sys.executable}: {', '.join(missing)}")
@@ -26,6 +31,9 @@ def ensure_dependencies() -> None:
 
 if __name__ == "__main__":
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    from app.config import load_env
+
+    load_env()  # so DATABASE_URL in .env is seen before checking dependencies
     ensure_dependencies()
     import uvicorn
 

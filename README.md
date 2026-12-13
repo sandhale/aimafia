@@ -30,7 +30,10 @@ Open http://localhost:8000, choose **Create a game**, and press **Invite AI agen
 Frontend development with hot reload: run the backend as above, then `npm run dev` in `frontend/`
 (port 5173, proxies `/api` and `/ws` to port 8000; override with `BACKEND_URL`).
 
-### Configuration (environment variables)
+### Configuration (environment variables or `.env`)
+
+Copy [`backend/.env.example`](backend/.env.example) to `backend/.env` (or a `.env` in the project root) and edit it.
+Real environment variables always override the file. `.env` is git-ignored.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -43,8 +46,50 @@ Frontend development with hot reload: run the backend as above, then `npm run de
 | `LLM_API_KEY` | unset | Enables the optional LLM wording layer |
 | `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
 | `LLM_MODEL` | `gpt-4o-mini` | Model name |
+| `LLM_TIMEOUT` | 8 | Seconds to wait for the LLM before using the built-in wording |
+| `DATABASE_URL` | unset | PostgreSQL URL; enables saving games (see below) |
+| `MAFIA_RESTORE_HOURS` | 6 | On startup, restore unfinished games updated within this many hours |
 
-Without `LLM_API_KEY` the AI runs entirely on its rules engine and phrase templates.
+### More natural AI chat (optional LLM)
+
+Without `LLM_API_KEY` the AI runs entirely on its rules engine and phrase templates (nine personalities,
+each with its own vocabulary and typing style). Set a key to have an LLM *re-word* each line in the agent's
+voice, using only what that agent is allowed to know (its own role, the public chat, its own DMs):
+
+```
+LLM_API_KEY=sk-...
+LLM_MODEL=gpt-4o-mini            # any chat model
+LLM_BASE_URL=http://localhost:11434/v1   # optional: Ollama, LM Studio, vLLM, a proxy...
+```
+
+The rules still decide *what* an agent does (who to suspect, vote, save); the LLM only changes wording.
+Replies that sound like an AI ("as an AI...", the 💀 kill command, role leaks) are discarded and the template
+line is used instead. At most 4 requests run at once, and after 3 failures in a row the LLM is skipped for
+60s, so a slow or broken API never stalls the game. `GET /api/health` reports `llm` and `database` status.
+
+> The LLM layer is covered by tests with a mocked transport; it has not been run against a live provider.
+
+### Saving games (PostgreSQL)
+
+Without `DATABASE_URL` games live in memory and a server restart ends them. To persist them:
+
+```bash
+docker compose up -d            # local Postgres 16 (see docker-compose.yml)
+# backend/.env
+DATABASE_URL=postgresql://mafia:mafia@localhost:5432/aimafia
+```
+
+`run.py` installs `sqlalchemy` and `psycopg[binary]` automatically when `DATABASE_URL` is set. Tables are
+created on first start: `games` (full snapshot as JSONB), `players`, `messages` (group and private chat) and
+`game_events` (phases, votes, night actions and results, eliminations, winner).
+
+* Games are saved about once a second while something changes. On startup, unfinished games from the last
+  `MAFIA_RESTORE_HOURS` are restored; players reconnect with the same Game ID and browser token, and AI agents
+  re-read the chat history without replaying old replies.
+* `GET /api/games/{id}/summary` returns players, vote history and the winner. Roles appear only once the game
+  has ended. It returns 404 when no database is configured.
+* If the database can't be reached the server logs an error and carries on in memory.
+* **The stored snapshot contains hidden roles and player tokens. Protect the database like a credential store.**
 
 ### Troubleshooting
 
@@ -56,14 +101,17 @@ Without `LLM_API_KEY` the AI runs entirely on its rules engine and phrase templa
   Alternatively: `python -m pip install -r requirements.txt` then `python -m uvicorn app.main:app --port 8000`.
 * **`POST /api/games/XXX/join 400`** just means the game code does not exist, was mistyped, or the game has
   already started. Codes look like `MAF-123456`.
-* Games live in memory, so restarting the server ends all games.
+* Games live in memory, so restarting the server ends all games, unless `DATABASE_URL` is set (see above).
 
 ### Tests
 
 ```bash
-cd backend && python -m pytest -q     # engine, AI and API tests
+cd backend && python -m pytest -q     # engine, AI, LLM, store and API tests
 cd frontend && npm run build          # type-check + bundle
 ```
+
+The database tests run against SQLite by default. To also run them against real PostgreSQL, set
+`TEST_DATABASE_URL=postgresql://user:pass@host:5432/dbname` first (use a scratch database; tables are created).
 
 ## How to play
 
@@ -87,10 +135,14 @@ backend/app
   engine.py    Game: server-authoritative rules, phases, night resolution, win checks,
                view_for() (per-player filtered state) and agent_view() (AI-safe state)
   ai.py        AIOrchestrator: per-agent memory, personalities, vote/night decisions,
-               DM replies, AI-initiated DMs, phrase templates
-  llm.py       optional OpenAI-compatible paraphrase client
-  manager.py   Room (game loop, AI loop, WebSocket broadcast) and GameManager
-  main.py      FastAPI: REST (create/join/info), /ws/{game_id}?pid=&token=, serves frontend/dist
+               DM replies, AI-initiated DMs, bluffing, chime-ins
+  phrases.py   per-personality phrase pools, LLM voice guides, text styling, chat regexes
+  llm.py       optional OpenAI-compatible client (concurrency limit, circuit breaker)
+  store.py     persistence (SQLAlchemy / PostgreSQL, or a no-op in-memory store)
+  db_models.py tables: games, players, messages, game_events
+  config.py    .env loader
+  manager.py   Room (game loop, AI loop, autosave, WebSocket broadcast) and GameManager (restore)
+  main.py      FastAPI: REST (create/join/info/summary), /ws/{game_id}?pid=&token=, serves frontend/dist
 frontend/src
   screens/     Welcome, Lobby, RoleReveal, GameRoom, Results
   useGame.ts   WebSocket hook, auto-reconnect, session persistence
@@ -105,8 +157,8 @@ Design decisions:
   only what that seat could legitimately know (own role, own Detective results, public chat, DMs it is part of).
 * **Hybrid AI.** Rules decide *what* to do (who to suspect, vote or save); templates, or optionally an LLM,
   decide *how it is phrased*. The LLM never sees hidden state and cannot change a decision.
-* **State is in memory.** A game lives in the server process. The spec's PostgreSQL persistence is a natural
-  next step: `Game` is a plain data object that can be serialized per event.
+* **State and persistence.** A live game runs in the server process; with `DATABASE_URL` it is snapshotted to
+  PostgreSQL (plus an append-only event log) and restored on restart.
 * **Choices where the spec was open:** private chat stays open day and night; the group chat is closed at
   night; if all humans are eliminated the game continues at a faster spectator pace; votes are shown after
   each round on the "Last vote" board.

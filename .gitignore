@@ -9,3 +9,4 @@ venv/
 Run.txt
 .env
 .env.*
+!.env.example

@@ -10,7 +10,7 @@ import random
 import re
 import secrets
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Callable, Optional
 
 from .models import (
@@ -98,10 +98,19 @@ class Game:
         self.version = 0
         self.created_at = self.clock()
         self._recent: dict[str, list[float]] = {}
+        # Append-only, server-side audit log (votes, night actions, eliminations...).
+        # Persisted to the database; never sent to clients while the game is live.
+        self.events: list[dict] = []
+
 
     # ------------------------------------------------------------------ utils
     def _bump(self) -> None:
         self.version += 1
+
+    def _event(self, kind: str, **data) -> None:
+        self.events.append(
+            {"seq": len(self.events) + 1, "ts": self.clock(), "round": self.round, "phase": self.phase.value, "kind": kind, "data": data}
+        )
 
     def _post(self, **kw) -> Message:
         self._msg_seq += 1
@@ -237,6 +246,7 @@ class Game:
         self.phase = phase
         self.phase_started = self.clock()
         self.deadline = self.phase_started + seconds if seconds is not None else None
+        self._event("phase", phase=phase.value, seconds=seconds)
         self._bump()
 
     def _duration(self, normal: float, spectator: float) -> float:
@@ -354,6 +364,7 @@ class Game:
         if pid == target_id:
             raise GameError("You can't vote for yourself.")
         self.votes[pid] = target_id
+        self._event("vote", voter=pid, target=target_id)
         self._bump()
 
     def night_action(self, pid: str, target_id: str) -> Optional[dict]:
@@ -389,6 +400,7 @@ class Game:
             result = {"round": self.round, "targetId": target_id, "isMafia": t.role == Role.MAFIA}
             self.notebook.setdefault(pid, []).append(result)
         self.night.acted.add(pid)
+        self._event("night_action", actor=pid, role=p.role.value, target=target_id, result=result)
         self._bump()
         return result
 
@@ -398,6 +410,7 @@ class Game:
         p.died_round = self.round
         p.died_by = how
         self.deaths.append({"id": p.id, "round": self.round, "by": how})
+        self._event("elimination", player=p.id, by=how)
 
     def _resolve_vote(self) -> None:
         tally: dict[str, int] = {}
@@ -421,6 +434,11 @@ class Game:
     def _resolve_night(self) -> None:
         n = self.night
         victim = self.players.get(n.mafia_target) if n.mafia_target else None
+        self._event(
+            "night_result",
+            target=victim.id if victim else None,
+            saved=bool(victim and victim.alive and n.doctor_target == victim.id),
+        )
         if victim and victim.alive:
             if n.doctor_target == victim.id:
                 self._system(
@@ -451,6 +469,7 @@ class Game:
         if winner is None:
             return False
         self.winner = winner
+        self._event("game_end", winner=winner)
         self._set_phase(Phase.ENDED, None)
         text = (
             "🏆 The Mafia has been caught. Town wins!"
@@ -601,3 +620,79 @@ class Game:
 
     def thread_peer(self, m: Message, viewer: str) -> Optional[str]:
         return self._thread_peer(m, viewer)
+
+    # ------------------------------------------------------------ persistence
+    def to_snapshot(self) -> dict:
+        """Full JSON-safe state (including hidden info) for server-side persistence.
+
+        Never send this to a client - clients only ever get :meth:`view_for`.
+        """
+        now = self.clock()
+        return {
+            "v": 1,
+            "id": self.id,
+            "phase": self.phase.value,
+            "round": self.round,
+            "host_id": self.host_id,
+            "winner": self.winner,
+            "created_at": self.created_at,
+            "saved_at": now,
+            "elapsed": now - self.phase_started,
+            "remaining": (self.deadline - now) if self.deadline is not None else None,
+            "msg_seq": self._msg_seq,
+            "votes": dict(self.votes),
+            "vote_history": list(self.vote_history),
+            "deaths": list(self.deaths),
+            "notebook": {k: list(v) for k, v in self.notebook.items()},
+            "night": {
+                "mafia_target": self.night.mafia_target,
+                "doctor_target": self.night.doctor_target,
+                "detective_target": self.night.detective_target,
+                "acted": sorted(self.night.acted),
+            },
+            "timings": dict(vars(self.timings)),
+            "players": [
+                {**asdict(p), "role": p.role.value if p.role else None, "connected": False}
+                for p in self.players.values()
+            ],
+            "messages": [asdict(m) for m in self.messages],
+            "events": list(self.events),
+        }
+
+    @classmethod
+    def from_snapshot(
+        cls,
+        data: dict,
+        rng: Optional[random.Random] = None,
+        clock: Callable[[], float] = time.time,
+        min_remaining: float = 20.0,
+    ) -> "Game":
+        """Rebuild a game saved by :meth:`to_snapshot`.
+
+        Timed phases get at least ``min_remaining`` seconds so players who were
+        offline during a server restart are not penalised.
+        """
+        g = cls(data["id"], timings=Timings(**data["timings"]), rng=rng, clock=clock)
+        now = g.clock()
+        g.phase = Phase(data["phase"])
+        g.round = data["round"]
+        g.host_id = data["host_id"]
+        g.winner = data["winner"]
+        g.created_at = data["created_at"]
+        g._msg_seq = data["msg_seq"]
+        g.votes = dict(data["votes"])
+        g.vote_history = list(data["vote_history"])
+        g.deaths = list(data["deaths"])
+        g.notebook = {k: list(v) for k, v in data["notebook"].items()}
+        n = data["night"]
+        g.night = NightState(n["mafia_target"], n["doctor_target"], n["detective_target"], set(n["acted"]))
+        g.phase_started = now - data["elapsed"]
+        remaining = data["remaining"]
+        g.deadline = None if remaining is None else now + max(remaining, min_remaining)
+        for p in data["players"]:
+            role = Role(p["role"]) if p["role"] else None
+            g.players[p["id"]] = Player(**{**p, "role": role, "connected": False})
+        g.messages = [Message(**m) for m in data["messages"]]
+        g.events = list(data["events"])
+        g._bump()
+        return g
