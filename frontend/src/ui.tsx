@@ -79,7 +79,11 @@ export function Logo({ compact = false }: { compact?: boolean }) {
     <div className="logo" aria-label="ai.Mafia home">
       <span className="logo-mark">
         <Eye size={24} strokeWidth={2.5} />
-        <Search className="spark" size={16} strokeWidth={3.2} aria-hidden="true" />
+        {/* magnifier: lens straddles the tile's top edge, long handle tilts in toward the eye */}
+        <svg className="spark" viewBox="0 0 44 44" aria-hidden="true">
+          <circle cx="34" cy="1" r="5.5" />
+          <line x1="30.1" y1="4.9" x2="23" y2="12" />
+        </svg>
       </span>
       {!compact && (
         <span className="logo-text">
