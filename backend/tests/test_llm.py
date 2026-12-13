@@ -119,6 +119,31 @@ def test_circuit_breaker_stops_hammering_a_dead_api():
     assert calls["n"] == FAILURES_BEFORE_BACKOFF  # then it backs off and returns immediately
     assert not c.available
 
+def test_inline_reasoning_is_stripped_and_truncated_reasoning_falls_back():
+    c = client_with(ok("<reasoning>We need to write as Ava, <=140 chars.</reasoning>\nwho benefits from that tho?"))
+    assert run(c.complete("s", "u")) == "who benefits from that tho?"
+    c = client_with(ok("<reasoning>We need to write as Ava. Draft: hmm and then"))  # cut off by max_tokens
+    assert run(c.complete("s", "u")) is None and c.fallbacks == 1
+
+
+def test_token_budget_and_reasoning_effort_are_configurable(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+    c = LLMClient("k", "http://llm.test/v1", "m", transport=httpx.MockTransport(handler))
+    run(c.complete("s", "u"))
+    assert seen["body"]["max_tokens"] == 400 and "reasoning_effort" not in seen["body"]
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "600")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    c = LLMClient.from_env()
+    assert c.max_tokens == 600 and c.reasoning_effort == "low"
+
+
+
 
 def test_reactions_skip_the_llm():
     g, clock, host = agent_setup()

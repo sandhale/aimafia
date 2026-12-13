@@ -6,7 +6,7 @@ import logging
 import os
 import random
 import time
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 
 from fastapi import WebSocket
 
@@ -35,6 +35,8 @@ class Room:
         self.last_sent = -1
         self.last_activity = time.time()
         self._tasks: list[asyncio.Task] = []
+        self.closed = False
+        self.on_close: Optional[Callable[["Room"], Awaitable[None]]] = None  # set by GameManager
 
     # ---------------------------------------------------------- lifecycle
     def start(self) -> None:
@@ -126,11 +128,35 @@ class Room:
                 except Exception:
                     conns.discard(ws)
 
+    async def close(self, message: str) -> None:
+        """Shut the room down: tell every player, drop their sockets, stop the loops."""
+        if self.closed:
+            return
+        self.closed = True
+        self.stop()
+        payload = {"type": "stopped", "message": message}
+        for conns in list(self.sockets.values()):
+            for ws in list(conns):
+                try:
+                    await ws.send_json(payload)
+                    await ws.close(code=4402)
+                except Exception:
+                    pass  # that player is already gone
+        self.sockets.clear()
+        if self.on_close:
+            await self.on_close(self)
+
     async def handle(self, pid: str, data: dict) -> None:
         """Dispatch a client action. Raises GameError for rule violations."""
         g = self.game
         self.last_activity = time.time()
         kind = data.get("type")
+        if kind == "stop":
+            g._require_host(pid)
+            await self.close("The host stopped the game. Create or join a new game to play again.")
+            return
+        if self.closed:
+            return
         if kind == "chat":
             g.post_group(pid, str(data.get("text", "")))
         elif kind == "dm":
@@ -198,6 +224,7 @@ class GameManager:
                 game = Game.from_snapshot(snap)
                 self.store.prime(snap)
                 room = Room(game, self.llm, self.pace, self.store)
+                room.on_close = self._discard
                 room.saved_version = game.version  # in-memory state == what is in the database
                 room.ai.rehydrate()
                 self.rooms[game.id] = room
@@ -220,9 +247,20 @@ class GameManager:
         game = Game(self._new_id(), timings=Timings(**vars(self.timings)))
         host = game.add_human(host_name, host=True)
         room = Room(game, self.llm, self.pace, self.store)
+        room.on_close = self._discard
         self.rooms[game.id] = room
         room.start()
         return room, host
+
+    async def _discard(self, room: Room) -> None:
+        """A stopped game is removed from memory and from the database (it is not resumed on restart)."""
+        self.rooms.pop(room.game.id, None)
+        if self.store.enabled:
+            try:
+                async with room._save_lock:
+                    await asyncio.to_thread(self.store.delete, room.game.id)
+            except Exception:
+                log.exception("could not delete stopped game %s", room.game.id)
 
     def get(self, game_id: str) -> Optional[Room]:
         return self.rooms.get((game_id or "").strip().upper())

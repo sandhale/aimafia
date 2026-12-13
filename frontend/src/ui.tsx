@@ -1,6 +1,17 @@
-import { Drama, Search, ShieldPlus, Users, Skull, Sparkles, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { Eye, Power, Search, ShieldPlus, Users, Skull, Sparkles, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Role } from "./types";
+
+/**
+ * Optional artwork, served from frontend/public (copied to dist on build).
+ *  - Hero banner on the welcome page: /hero.png (the whole banner, text included, is part of the image).
+ *  - Player portraits: /avatars/avatar-0 ... avatar-9 (.webp, .jpg or .png), one per colour slot.
+ * Portraits are keyed by colour slot, never by name or human/AI status, so they can't leak who is an AI.
+ * Missing files fall back to the coloured initials tile.
+ */
+const PORTRAIT_EXTS = ["webp", "jpg", "png"];
+const portraitCache = new Map<number, number>(); // slot -> index into PORTRAIT_EXTS, -1 = none available
 
 export const ROLE_META: Record<
   Role,
@@ -67,7 +78,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="logo" aria-label="ai.Mafia home">
       <span className="logo-mark">
-        <Drama size={24} strokeWidth={2.5} />
+        <Eye size={24} strokeWidth={2.5} />
         <Sparkles className="spark" size={18} />
       </span>
       {!compact && (
@@ -90,13 +101,61 @@ export function Avatar({
   alive?: boolean;
   size?: "sm" | "md" | "lg";
 }) {
+  const slot = tone % 10;
+  const [extIdx, setExtIdx] = useState(portraitCache.get(slot) ?? 0);
+  const [loaded, setLoaded] = useState(false);
+  const hasPortrait = extIdx >= 0 && extIdx < PORTRAIT_EXTS.length;
   return (
     <span
-      className={`avatar tone-${tone % 10} ${size === "md" ? "" : size} ${alive ? "" : "dead"}`}
+      className={`avatar tone-${slot} ${size === "md" ? "" : size} ${alive ? "" : "dead"} ${loaded ? "has-img" : ""}`}
       aria-label={`${name}${alive ? "" : ", eliminated"}`}
     >
-      {alive ? initials(name) : <Skull size={size === "lg" ? 26 : 16} />}
+      {hasPortrait && (
+        <img
+          className="avatar-img"
+          src={`/avatars/avatar-${slot}.${PORTRAIT_EXTS[extIdx]}`}
+          alt=""
+          draggable={false}
+          onLoad={() => {
+            portraitCache.set(slot, extIdx);
+            setLoaded(true);
+          }}
+          onError={() => {
+            const next = extIdx + 1 < PORTRAIT_EXTS.length ? extIdx + 1 : -1;
+            if (next < 0) portraitCache.set(slot, -1);
+            setExtIdx(next);
+          }}
+        />
+      )}
+      {!loaded && (alive ? initials(name) : <Skull size={size === "lg" ? 26 : 16} />)}
     </span>
+  );
+}
+
+/** Host-only button that ends the game for everyone and sends all players back to the home page. */
+export function StopGameButton({ send, block = true }: { send: (p: Record<string, unknown>) => void; block?: boolean }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <>
+      <button className={`btn danger ${block ? "block" : ""}`} onClick={() => setConfirm(true)}>
+        <Power size={16} /> Stop to Restart the Game
+      </button>
+      {confirm &&
+        createPortal(
+          <Dialog title="Stop the game?" onClose={() => setConfirm(false)}>
+            <p className="t-muted" style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+              This ends the game for everyone and sends all players back to the home page. Progress in this game is lost.
+            </p>
+            <div className="col" style={{ gap: "0.6rem", marginTop: "1.25rem" }}>
+              <button className="btn coral lg block" onClick={() => send({ type: "stop" })}>
+                <Power size={16} /> Stop to Restart the Game
+              </button>
+              <button className="btn night lg block" onClick={() => setConfirm(false)}>Keep playing</button>
+            </div>
+          </Dialog>,
+          document.body,
+        )}
+    </>
   );
 }
 

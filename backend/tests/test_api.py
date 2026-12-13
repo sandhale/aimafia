@@ -89,3 +89,36 @@ def test_reconnect_keeps_role(client):
     with client.websocket_connect(url) as ws:
         st = drain_until(ws, lambda x: x["phase"] != "lobby")
         assert st["you"]["role"] == role
+
+
+def test_host_can_stop_the_game_anytime(client):
+    s = client.post("/api/games", json={"name": "Sandip"}).json()
+    j = client.post(f"/api/games/{s['gameId']}/join", json={"name": "Rahul"}).json()
+    with client.websocket_connect(f"/ws/{s['gameId']}?pid={s['playerId']}&token={s['token']}") as host, \
+            client.websocket_connect(f"/ws/{s['gameId']}?pid={j['playerId']}&token={j['token']}") as friend:
+        drain_until(host, lambda x: x["phase"] == "lobby")
+        host.send_json({"type": "invite_ai"})
+        drain_until(host, lambda x: len(x["players"]) == 10)
+        host.send_json({"type": "start"})
+        drain_until(host, lambda x: x["phase"] == "role_reveal")
+
+        # a non-host cannot stop it
+        friend.send_json({"type": "stop"})
+        while True:
+            m = friend.receive_json()
+            if m["type"] == "error":
+                assert "host" in m["message"].lower()
+                break
+        assert client.get(f"/api/games/{s['gameId']}").status_code == 200
+
+        # the host can, mid-game; everyone is told
+        host.send_json({"type": "stop"})
+        for ws in (host, friend):
+            while True:
+                m = ws.receive_json()
+                if m["type"] == "stopped":
+                    assert "host" in m["message"].lower()
+                    break
+    assert client.get(f"/api/games/{s['gameId']}").status_code == 404
+    assert client.post(f"/api/games/{s['gameId']}/join", json={"name": "Late"}).status_code == 400
+

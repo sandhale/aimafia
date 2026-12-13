@@ -2,7 +2,7 @@ import { Check, Clock, Eye, Info, MessageCircle, Moon, Send, Skull, Smile, Sun, 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage, GameState, PhaseName, PlayerView } from "../types";
 import { fmtTime, useCountdown } from "../useGame";
-import { Avatar, EMOJIS, Logo, ROLE_META } from "../ui";
+import { Avatar, EMOJIS, Logo, ROLE_META, StopGameButton } from "../ui";
 
 type Send = (p: Record<string, unknown>) => void;
 type Tab = "players" | "chat" | "actions";
@@ -53,6 +53,13 @@ export default function GameRoom({ state, send, clockOffset }: { state: GameStat
     pid === thread ? 0 : (state.dms[pid] ?? []).filter((m) => m.authorId === pid && m.id > (seen[pid] ?? 0)).length;
   const totalUnread = state.players.reduce((n, p) => n + unread(p.id), 0);
 
+  // On phones the controls live on their own tab: flag it when the player still has something to do.
+  const me = state.you;
+  const needsAction =
+    me.alive &&
+    ((phase === "voting" && !me.vote) ||
+      (phase === "night" && me.role !== "town" && !me.nightTarget));
+
   const openThread = (pid: string | null) => {
     setThread(pid);
     setTab("chat");
@@ -70,7 +77,7 @@ export default function GameRoom({ state, send, clockOffset }: { state: GameStat
           <div className="row" style={{ gap: "0.75rem" }}>
             <Logo compact />
             <div>
-              <p className="display" style={{ fontSize: "1rem", lineHeight: 1.1 }}>Midnight City</p>
+              <p className="display room-name" style={{ fontSize: "1rem", lineHeight: 1.1 }}>Midnight City</p>
               <p className="t-muted" style={{ fontSize: "0.65rem", fontWeight: 900, letterSpacing: "0.12em", textTransform: "uppercase" }}>
                 Round {state.round} · {alivePlayers.length}/{state.totalSeats} alive
               </p>
@@ -78,7 +85,7 @@ export default function GameRoom({ state, send, clockOffset }: { state: GameStat
           </div>
           <div className="row" style={{ gap: "0.5rem" }}>
             <div className={`phase-pill ${meta.cls}`}>
-              <meta.icon size={16} /> <span className="hide-mobile" style={{ display: "inline" }}>{meta.title}</span>
+              <meta.icon size={16} /> <span className="phase-title">{meta.title}</span>
             </div>
             <div className="phase-pill" style={{ background: "var(--panel)", border: "1px solid var(--border)" }}>
               <Clock size={16} className="t-muted" /> <span className="mono">{fmtTime(left)}</span>
@@ -98,9 +105,10 @@ export default function GameRoom({ state, send, clockOffset }: { state: GameStat
             ["chat", MessageCircle],
             ["actions", Sliders],
           ] as const).map(([k, Icon]) => (
-            <button key={k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>
-              <Icon size={16} /> {k}
+            <button key={k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined}>
+              <Icon size={18} /> {k}
               {k === "chat" && totalUnread > 0 && <span className="unread">{totalUnread}</span>}
+              {k === "actions" && needsAction && tab !== "actions" && <span className="unread pulse" aria-label="Action needed">!</span>}
             </button>
           ))}
         </nav>
@@ -247,6 +255,8 @@ function ChatPane({ state, send, thread, tab, byId, setThread }: { state: GameSt
             <button className="icon-btn" onClick={() => setEmoji((v) => !v)} aria-label="Emoji picker"><Smile size={20} /></button>
             <input
               className="input"
+              enterKeyHint="send"
+              autoComplete="off"
               value={text}
               maxLength={280}
               placeholder={thread ? `Whisper to ${peer?.name}...` : "Say something to the town..."}
@@ -361,6 +371,8 @@ function ActionsPane({ state, send, tab, left, pct, meta, byId }: { state: GameS
           Tap the message icon beside a player to start a private alliance. Anyone you whisper to could be an AI - or the Mafia.
         </p>
       </div>
+
+      {me.isHost && <StopGameButton send={send} />}
     </section>
   );
 }

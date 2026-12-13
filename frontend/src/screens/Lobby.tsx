@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Bot, Check, Copy, Crown, Lock, Plus, Share2, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import type { GameState } from "../types";
-import { Avatar, Logo } from "../ui";
+import { Avatar, Logo, StopGameButton } from "../ui";
 
 const LABEL: Record<string, string> = {
   aggressive: "Aggressive", analytical: "Analytical", defensive: "Defensive", quiet: "Quiet", persuasive: "Persuasive",
@@ -144,6 +144,7 @@ export default function Lobby({ state, send, onLeave }: { state: GameState; send
                   Start the mystery <ArrowRight size={20} />
                 </button>
                 {!full && <p className="t-muted" style={{ fontSize: "0.75rem", textAlign: "center", fontWeight: 700 }}>Fill all {state.totalSeats} seats to start ({humans} human{humans === 1 ? "" : "s"} so far).</p>}
+                <StopGameButton send={send} />
               </div>
             ) : (
               <div className="panel col" style={{ padding: "1.25rem", gap: "0.5rem", textAlign: "center" }}>

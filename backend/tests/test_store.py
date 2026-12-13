@@ -174,6 +174,24 @@ def test_manager_restores_a_running_game_after_restart(store):
     asyncio.new_event_loop().run_until_complete(scenario())
 
 
+def test_stopped_game_is_removed_and_not_restored(store):
+    async def scenario():
+        m1 = GameManager(timings=Timings(role_reveal=2, day=30, vote=10, night=10, night_min=1), pace=0.05, store=store)
+        room, host = m1.create("Sandip")
+        await room.persist(force=True)
+        assert store.exists(room.game.id)
+        gid = room.game.id
+        await room.handle(host.id, {"type": "stop"})
+        assert m1.get(gid) is None and not store.exists(gid)
+        await m1.shutdown()
+        m2 = GameManager(timings=m1.timings, pace=0.05, store=SqlStore(store.url))
+        assert await m2.restore() == 0
+        await m2.shutdown()
+
+    asyncio.new_event_loop().run_until_complete(scenario())
+
+
+
 def test_game_ids_stay_unique_across_restarts(store):
     g, *_ = mid_game(seconds=5)
     store.save(g.to_snapshot())

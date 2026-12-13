@@ -1,7 +1,7 @@
 import { ArrowRight, Eye, Lock, Sparkles } from "lucide-react";
 import type { GameState } from "../types";
 import { fmtTime, useCountdown } from "../useGame";
-import { Logo, ROLE_META } from "../ui";
+import { Logo, ROLE_META, StopGameButton } from "../ui";
 
 export default function RoleReveal({ state, send, clockOffset }: { state: GameState; send: (p: Record<string, unknown>) => void; clockOffset: number }) {
   const role = state.you.role!;
@@ -47,6 +47,11 @@ export default function RoleReveal({ state, send, clockOffset }: { state: GameSt
           <p className="t-muted row" style={{ marginTop: "1rem", justifyContent: "center", fontSize: "0.8rem", fontWeight: 700 }}>
             <Eye size={14} /> AI agents may be among the players. You won't be told who.
           </p>
+          {state.you.isHost && (
+            <div style={{ marginTop: "1.5rem", display: "flex", justifyContent: "center" }}>
+              <StopGameButton send={send} block={false} />
+            </div>
+          )}
         </div>
       </main>
     </div>

@@ -92,20 +92,15 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
             </p>
           </div>
 
-          <div style={{ position: "relative" }}>
-            <div className="hero-art" style={{ backgroundImage: "url(/midnight-city-hero.png)" }} role="img" aria-label="Three friends solving a mystery in a moonlit city">
-              <div className="hero-tag"><span className="dot pulse" style={{ background: "var(--accent)" }} /> Live in Midnight City</div>
-              <div className="hero-card">
-                <div className="row stack">
-                  {CREW.slice(0, 4).map((c) => <Avatar key={c.name} name={c.name} tone={c.tone} size="sm" />)}
-                  <span className="avatar sm" style={{ background: "var(--secondary)", color: "var(--secondary-foreground)", fontSize: "0.75rem" }}>+6</span>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <p style={{ fontWeight: 900, fontSize: "0.9rem" }}>The crew is ready</p>
-                  <p className="t-muted" style={{ fontSize: "0.75rem", fontWeight: 700 }}>9 AI rivals can join instantly</p>
-                </div>
-              </div>
-            </div>
+          <div>
+            <img
+              className="hero-img"
+              src="/hero.png"
+              width={1466}
+              height={1073}
+              alt="Live in Midnight City: a detective with a magnifying glass, a red-haired friend and a doctor on a lamp-lit night street. The crew is ready - 9 AI rivals can join instantly."
+              fetchPriority="high"
+            />
           </div>
         </section>
 

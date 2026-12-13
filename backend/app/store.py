@@ -62,6 +62,9 @@ class Store:
     def exists(self, game_id: str) -> bool:
         return False
 
+    def delete(self, game_id: str) -> None:
+        pass
+
     def summary(self, game_id: str) -> Optional[dict]:
         return None
 
@@ -193,6 +196,18 @@ class SqlStore(Store):
 
         with Session(self.engine) as s:
             return s.get(self._m.GameRow, game_id) is not None
+
+    def delete(self, game_id: str) -> None:
+        """Forget a game the host stopped, so it is not resumed after a restart."""
+        from sqlalchemy import delete
+        from sqlalchemy.orm import Session
+
+        m = self._m
+        with Session(self.engine) as s, s.begin():
+            for table in (m.EventRow, m.MessageRow, m.PlayerRow):  # explicit: SQLite ignores ON DELETE CASCADE
+                s.execute(delete(table).where(table.game_id == game_id))
+            s.execute(delete(m.GameRow).where(m.GameRow.id == game_id))
+        self._marks.pop(game_id, None)
 
     def summary(self, game_id: str) -> Optional[dict]:
         """Public summary. Roles and human/AI identities are only included once the game has ended."""

@@ -49,6 +49,12 @@ export function useGame(session: Session | null, onRejected: (reason?: string) =
           setState(msg.state);
         } else if (msg.type === "error") {
           setError(msg.message);
+        } else if (msg.type === "stopped") {
+          // the host closed the game: leave right away and don't try to reconnect
+          stopped = true;
+          window.clearTimeout(retry);
+          ws.close();
+          rejected.current(msg.message);
         }
       };
       ws.onclose = (ev) => {
