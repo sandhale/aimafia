@@ -12,16 +12,18 @@ const STEPS = [
 
 type Mode = "create" | "join" | null;
 
+const digitsOf = (s: string) => s.replace(/\D/g, "").slice(0, 6);
+
 export default function Welcome({ initialCode, onSession }: { initialCode: string; onSession: (s: Session) => void }) {
   const [mode, setMode] = useState<Mode>(initialCode ? "join" : null);
-  const [code, setCode] = useState(initialCode);
+  const [code, setCode] = useState(digitsOf(initialCode)); // only the 6 digits; "MAF-" is shown as a fixed prefix
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (initialCode) {
-      setCode(initialCode);
+      setCode(digitsOf(initialCode));
       setMode("join");
     }
   }, [initialCode]);
@@ -31,7 +33,7 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
     setError("");
     setBusy(true);
     try {
-      const s = mode === "create" ? await createGame(name) : await joinGame(code, name);
+      const s = mode === "create" ? await createGame(name) : await joinGame(`MAF-${code}`, name);
       onSession(s);
     } catch (err) {
       setError((err as Error).message);
@@ -179,19 +181,35 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
             {mode === "join" && (
               <div className="field">
                 <label htmlFor="code">Game ID</label>
-                <input id="code" className="input code" placeholder="MAF-847291" value={code} onChange={(e) => setCode(e.target.value)} autoFocus={!code} required />
+                <div className="input-group">
+                  <span className="input-prefix" aria-hidden="true">MAF-</span>
+                  <input
+                    id="code"
+                    className="input code"
+                    placeholder="847291"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={14}
+                    autoComplete="off"
+                    aria-label="Game ID digits (after MAF-)"
+                    value={code}
+                    onChange={(e) => setCode(digitsOf(e.target.value))}
+                    autoFocus={!code}
+                    required
+                  />
+                </div>
               </div>
             )}
             <div className="field">
               <label htmlFor="name">Display name</label>
-              <input id="name" className="input" placeholder="e.g. Sandip" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} autoFocus={mode === "create" || !!code} required />
+              <input id="name" className="input" placeholder="e.g. Bob" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} autoFocus={mode === "create" || !!code} required />
             </div>
             <p className="notice">
               <Bot size={16} style={{ flexShrink: 0, marginTop: 2 }} />
               This game may include AI agents. Roles and who is human stay hidden until the final reveal.
             </p>
             {error && <p className="error-text" role="alert">{error}</p>}
-            <button className="btn hero lg block" disabled={busy || !name.trim() || (mode === "join" && !code.trim())}>
+            <button className="btn hero lg block" disabled={busy || !name.trim() || (mode === "join" && code.length !== 6)}>
               {busy ? "One moment..." : mode === "create" ? "Create room" : "Enter the lobby"} <ArrowRight size={18} />
             </button>
           </form>
