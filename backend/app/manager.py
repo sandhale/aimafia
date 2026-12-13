@@ -49,6 +49,7 @@ class Room:
     def stop(self) -> None:
         for t in self._tasks:
             t.cancel()
+        self.ai.cancel()  # agents still "typing" must not post into a closed room
 
     async def _game_loop(self) -> None:
         while True:

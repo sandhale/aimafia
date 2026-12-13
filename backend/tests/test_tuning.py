@@ -1,4 +1,5 @@
 """AI personality + chat tuning."""
+import asyncio
 import random
 import re
 
@@ -139,18 +140,114 @@ def test_a_detectives_claim_carries_weight_with_town():
     assert mind.suspicion[victim.id] > plain.suspicion[victim.id] + 0.5
 
 
-def test_typing_pause_only_in_live_mode():
+def test_typing_takes_human_time_only_in_live_mode():
     g, clock, host = day_game()
     import time
 
     quiet = AIOrchestrator(g, pace=1.0)
-    live = AIOrchestrator(g, pace=0.5, typing=True)
+    live = AIOrchestrator(g, pace=0.1, typing=True)  # 10x faster than real life, to keep the test short
+    mind = live._mind("a")
+    mind.cps = 4.0
     t0 = time.monotonic()
-    run(quiet._typing_pause("x" * 80))
+    run(quiet._typing_pause(quiet._mind("a"), "x" * 80, time.monotonic()))
     assert time.monotonic() - t0 < 0.2
     t0 = time.monotonic()
-    run(live._typing_pause("x" * 40))  # 40 chars * 0.03 * 0.5 = 0.6s
-    assert 0.4 < time.monotonic() - t0 < 1.5
+    run(live._typing_pause(mind, "x" * 40, time.monotonic()))  # (40 chars / 4 cps + 0.6-1.6s) * 0.1
+    assert 0.9 < time.monotonic() - t0 < 2.0
+    t0 = time.monotonic()
+    run(live._typing_pause(mind, "x" * 40, time.monotonic() - 5))  # time already spent waiting for the LLM counts
+    assert time.monotonic() - t0 < 0.2
+
+
+def test_agents_read_then_think_before_typing():
+    g, clock, host = day_game()
+    ai = AIOrchestrator(g, seed=2)
+    agent = next(p for p in g.players.values() if not p.is_human)
+    mind = ai._mind(agent.id)
+    assert 3.0 <= mind.cps <= 6.0  # a human typing speed
+    g.post_group(host.id, " ".join(["word"] * 40))
+    view = g.agent_view(agent.id)
+    first = ai._human_delay(view, mind, "reply")  # has to read 40 new words (capped at 9s) and think
+    again = ai._human_delay(view, mind, "reply")  # nothing new to read the second time
+    assert first >= 9.0 + 2.5 - 1e-9
+    assert again <= 1.0 + 6.0 + 1e-9
+    assert again < first
+    # quick reactions are quicker than considered accusations
+    quick = max(ai._human_delay(view, mind, "reaction", words=0) for _ in range(30))
+    heavy = min(ai._human_delay(view, mind, "accuse", words=0) for _ in range(30))
+    assert quick < heavy
+
+
+def test_live_agents_type_in_the_background_and_can_be_cancelled():
+    from app.ai import Pending
+
+    g, clock, host = day_game()
+    agent, other = [p for p in g.players.values() if not p.is_human][:2]
+    ai = AIOrchestrator(g, pace=0.1, typing=True, seed=3)
+    ai._mind(agent.id).cps = 20.0
+
+    def pending():
+        return Pending(clock(), agent.id, "group", g.phase, g.round, "accuse", {"t": other.id})
+
+    async def scenario():
+        ai._spawn(pending())
+        assert ai._has_pending(agent.id, ("group",))  # still typing: nobody else is blocked
+        assert not [m for m in g.messages if m.author_id == agent.id]
+        await asyncio.gather(*list(ai._tasks))
+        assert [m for m in g.messages if m.author_id == agent.id]
+        assert not ai._has_pending(agent.id, ("group",))
+        before = len(g.messages)
+        ai._spawn(pending())
+        ai.cancel()  # the room was closed mid-sentence
+        await asyncio.gather(*list(ai._tasks), return_exceptions=True)
+        assert len(g.messages) == before
+
+    run(scenario())
+
+
+def test_agents_follow_the_thread_of_the_conversation():
+    g, clock, host = day_game()
+    ai = AIOrchestrator(g, seed=2)
+    agent, other = [p for p in g.players.values() if not p.is_human][:2]
+    g.post_group(host.id, f"I think {other.name} is the Mafia")
+    mind = ai._mind(agent.id)
+    opt = ai._topic_option(g.agent_view(agent.id), mind)
+    assert opt is not None and opt[2]["t"] == other.id and opt[0].startswith("chime_")
+    clock.advance(120)  # the conversation has moved on
+    assert ai._topic_option(g.agent_view(agent.id), mind) is None
+
+
+def test_llm_prompt_carries_what_the_agent_remembers():
+    import json
+
+    import httpx
+
+    from app.llm import LLMClient
+
+    g, clock, host = day_game()
+    seen = {}
+
+    def handler(request):
+        seen["prompt"] = json.loads(request.content)["messages"][1]["content"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok then"}}]})
+
+    llm = LLMClient("k", "http://llm.test/v1", "m", transport=httpx.MockTransport(handler))
+    ai = AIOrchestrator(g, llm=llm, seed=1)
+    agent, friend, other = [p for p in g.players.values() if not p.is_human][:3]
+    g._system("☀️ Good morning!\nSomebody was killed in the night.", "announce")
+    g.post_group(host.id, f"{other.name} looks like the Mafia to me")
+    g.post_dm(host.id, agent.id, "let's team up against them")
+    mind = ai._mind(agent.id)
+    mind.allies.add(friend.id)
+    mind.suspicion[other.id] = 2.0
+    view = g.agent_view(agent.id)
+    text = run(ai._polish(view, mind, "accuse", f"I suspect {other.name}", False))
+    prompt = seen["prompt"]
+    assert text == "ok then"
+    assert "Story so far" in prompt and "was killed in the night" in prompt  # earlier events
+    assert f"you most suspect {other.name}" in prompt and f"you trust {friend.name}" in prompt  # its own read
+    assert "Private chats you had" in prompt and "team up" in prompt  # private conversations
+    assert f"{other.name} looks like the Mafia" in prompt  # the latest thread
 
 def test_asking_for_an_opinion_is_not_an_accusation():
     g, clock, host = day_game()

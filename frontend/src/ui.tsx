@@ -1,4 +1,4 @@
-import { Eye, Power, Search, ShieldPlus, Users, Skull, Sparkles, X } from "lucide-react";
+import { Eye, Power, Search, ShieldPlus, Users, Skull, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Role } from "./types";
@@ -79,7 +79,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
     <div className="logo" aria-label="ai.Mafia home">
       <span className="logo-mark">
         <Eye size={24} strokeWidth={2.5} />
-        <Sparkles className="spark" size={18} />
+        <Search className="spark" size={16} strokeWidth={3.2} aria-hidden="true" />
       </span>
       {!compact && (
         <span className="logo-text">
