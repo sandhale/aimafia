@@ -223,7 +223,7 @@ class Game:
         if self.phase != Phase.LOBBY:
             raise GameError("The game has already started.")
         if len(self.players) != TOTAL_PLAYERS:
-            raise GameError("Mafia AI needs exactly 10 players. Invite AI agents to fill the seats.")
+            raise GameError("ai.Mafia needs exactly 10 players. Invite AI agents to fill the seats.")
         deck = list(ROLE_DECK)
         self.rng.shuffle(deck)
         for p, role in zip(self.players.values(), deck):

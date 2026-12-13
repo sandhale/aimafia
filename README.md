@@ -1,4 +1,4 @@
-﻿# Mafia AI
+﻿# ai.Mafia
 
 A multiplayer browser game of social deduction. Ten players (1–10 humans, the rest AI agents) sit in a
 texting-style town. One is the **Mafia**, one the **Detective**, one the **Doctor**, and seven are **Town**.

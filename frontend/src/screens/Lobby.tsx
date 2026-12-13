@@ -18,7 +18,7 @@ export default function Lobby({ state, send, onLeave }: { state: GameState; send
   const inviteUrl = `${location.origin}/?join=${state.gameId}`;
 
   async function copy(kind: "code" | "invite") {
-    const text = kind === "code" ? state.gameId : `Join my Mafia AI game! Code: ${state.gameId}\n${inviteUrl}`;
+    const text = kind === "code" ? state.gameId : `Join my ai.Mafia game! Code: ${state.gameId}\n${inviteUrl}`;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -31,7 +31,7 @@ export default function Lobby({ state, send, onLeave }: { state: GameState; send
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Mafia AI", text: `Join my Mafia AI game! Code: ${state.gameId}`, url: inviteUrl });
+        await navigator.share({ title: "ai.Mafia", text: `Join my ai.Mafia game! Code: ${state.gameId}`, url: inviteUrl });
         return;
       } catch {
         /* cancelled */

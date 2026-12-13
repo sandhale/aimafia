@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI):
     await manager.shutdown()
 
 
-app = FastAPI(title="Mafia AI", lifespan=lifespan)
+app = FastAPI(title="ai.Mafia", lifespan=lifespan)
 
 
 class NameBody(BaseModel):

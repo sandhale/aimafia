@@ -65,14 +65,14 @@ export function initials(name: string) {
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="logo" aria-label="Mafia AI home">
+    <div className="logo" aria-label="ai.Mafia home">
       <span className="logo-mark">
         <Drama size={24} strokeWidth={2.5} />
         <Sparkles className="spark" size={18} />
       </span>
       {!compact && (
         <span className="logo-text">
-          MAFIA <span>AI</span>
+          <span>ai.</span>Mafia
         </span>
       )}
     </div>

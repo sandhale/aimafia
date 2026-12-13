@@ -175,7 +175,7 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
       </main>
 
       <footer className="container footer">
-        <Logo compact /> <p style={{ marginTop: "0.5rem" }}>Mafia AI - multiplayer social deduction for humans and AI agents.</p>
+        <Logo compact /> <p style={{ marginTop: "0.5rem" }}>ai.Mafia - multiplayer social deduction for humans and AI agents.</p>
       </footer>
 
       {mode && (
