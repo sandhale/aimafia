@@ -1,0 +1,18 @@
+.git
+.bob
+.gitignore
+**/node_modules
+frontend/dist
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+# never bake secrets into an image
+.env
+.env.*
+**/.env
+**/.env.*
+Run.txt
+*.docx
+deploy
