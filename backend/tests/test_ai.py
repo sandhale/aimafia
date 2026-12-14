@@ -126,3 +126,90 @@ def test_ai_only_uses_own_agent_view():
     assert "players[" not in src.replace("g.players[p.agent]", "").replace("g.players[tgt]", "").replace(
         "g.players[peer]", ""
     ).replace("self.game.players[pid].personality", "")
+
+
+def test_ai_speaks_within_5_seconds_at_game_start_and_opens_casually():
+    """Agents start talking within 5 seconds of Day 1 with casual introductory conversation, not accusing."""
+    g, clock, host = build(seed=12)
+    for p in g.humans():
+        p.role = Role.TOWN
+    g.ack_role(host.id)
+    clock.advance(6)
+    g.tick()
+    assert g.phase == Phase.DAY and g.round == 1
+    ai = AIOrchestrator(g, seed=3)
+
+    async def drive():
+        for _ in range(10):  # 5 seconds in 0.5s steps
+            clock.advance(0.5)
+            await ai.step()
+
+    run(drive())
+    group_chat = [m for m in g.messages if m.channel == "group" and m.kind == "chat"]
+    assert len(group_chat) >= 1, "Agents should start talking within 5 seconds of game start"
+
+    # Verify that initial messages were opening/greetings and not accusations
+    first_agent_msg = group_chat[0].text
+    assert not any(w in first_agent_msg.lower() for w in ("vote out", "eliminate", "is the mafia", "guilty", "my main suspect")), (
+        f"Initial message should not accuse: {first_agent_msg}"
+    )
+
+
+def test_ai_dm_intent_preserves_peer_context():
+    """All DM intents must preserve the recipient peer ID in context."""
+    g, clock, host = build(seed=5)
+    ai = AIOrchestrator(g, seed=1)
+    agent = next(p for p in g.players.values() if not p.is_human)
+    view = g.agent_view(agent.id)
+    mind = ai._mind(agent.id)
+
+    # Question from host
+    intent, ctx = ai._dm_intent(view, mind, host.id, "Who do you think is Mafia?")
+    assert ctx.get("p") == host.id
+    assert intent in ("dm_lean", "dm_default")
+
+    # Alliance offer
+    intent, ctx = ai._dm_intent(view, mind, host.id, "Let's team up and ally.")
+    assert ctx.get("p") == host.id
+    assert intent in ("dm_accept", "dm_decline")
+
+    # Accusation of agent
+    intent, ctx = ai._dm_intent(view, mind, host.id, f"I think {view.name} is mafia!")
+    assert ctx.get("p") == host.id
+    assert intent == "dm_accused"
+
+
+def test_llm_reflection_updates_suspicion_and_influences_voting():
+    """Structured LLM reflection updates the mind and directly controls top suspect and voting."""
+    import httpx
+    import json
+    from app.llm import LLMClient
+
+    g, clock, host = build(seed=7)
+    ai_agent = next(p for p in g.players.values() if not p.is_human and p.role == Role.TOWN)
+    target = next(p for p in g.players.values() if p.id not in (ai_agent.id, host.id))
+
+    reflection_payload = {
+        "suspects": [
+            {"name": target.name, "suspicion": 95, "reason": "Contradicted themselves between town square and DMs"}
+        ],
+        "vote_target": target.name,
+    }
+
+    def handler(request):
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(reflection_payload)}}]})
+
+    transport = httpx.MockTransport(handler)
+    client = LLMClient(api_key="test", base_url="https://api.test/v1", model="gpt-4o", transport=transport)
+    ai = AIOrchestrator(g, llm=client, seed=1)
+
+    view = g.agent_view(ai_agent.id)
+    mind = ai._mind(ai_agent.id)
+
+    run(ai.reflect(view, mind))
+
+    assert mind.llm_suspects.get(target.id) == 95.0
+    assert "Contradicted" in mind.llm_reasons.get(target.id, "")
+    assert mind.llm_vote_target == target.id
+    assert ai.choose_vote(view, mind) == target.id
+    assert ai.top_suspect(view, mind) == target.id

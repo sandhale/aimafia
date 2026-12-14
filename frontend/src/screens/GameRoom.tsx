@@ -291,14 +291,14 @@ function ActionsPane({ state, send, tab, left, pct, meta, byId }: { state: GameS
         </div>
       </div>
 
-      <div className="panel timer-card">
+      <div className={`panel timer-card ${phase === "voting" ? "voting" : ""}`}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <div>
             <p className="eyebrow t-muted">Time left</p>
-            <p className="timer">{fmtTime(left)}</p>
+            <p className={`timer ${phase === "voting" ? "t-destructive" : ""}`}>{fmtTime(left)}</p>
           </div>
           <div style={{ textAlign: "right" }}>
-            <p className="display" style={{ fontSize: "1.1rem" }}>{meta.title}</p>
+            <p className={`display phase-title-text ${phase === "voting" ? "t-destructive" : ""}`} style={{ fontSize: "1.1rem" }}>{meta.title}</p>
             <p className="t-muted" style={{ fontSize: "0.75rem", fontWeight: 800 }}>{meta.subtitle}</p>
           </div>
         </div>

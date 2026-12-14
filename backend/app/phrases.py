@@ -83,6 +83,17 @@ T: dict[str, list[str]] = {
         "{t}, what do you make of everything so far?",
         "Okay real question: who's actually talking sense here?",
     ],
+    "opening": [
+        "Morning everyone! Let's see who we can trust today.",
+        "Hey all! Good luck everyone, let's catch the Mafia.",
+        "Good morning town square! Let's stay sharp today.",
+        "Hey guys! Ready for this? Let's keep our eyes open.",
+        "Morning all! Big day ahead, let's pay close attention.",
+        "Hello everyone! Let's be smart and work together.",
+        "Hey team! Let's watch how everyone acts today.",
+        "Morning! Hope everyone is ready to find the Mafia.",
+        "Hey everyone! Let's see how things play out.",
+    ],
     "silent": [
         "{t} hasn't said a word. Suspicious silence?",
         "Anyone else notice {t} is barely talking?",
@@ -157,6 +168,7 @@ T: dict[str, list[str]] = {
 # Added on top of the generic pool (and weighted double in ai._pick) so each agent sounds distinct.
 P: dict[str, dict[str, list[str]]] = {
     "aggressive": {
+        "opening": ["Morning! Let's see who slips up first today. Eyes on everyone! 😤", "Alright everyone, time to catch some Mafia. Let's get to work."],
         "accuse": ["Let's stop dancing around it. {t} is Mafia and I'm not afraid to say it! 😤", "{t}, you've been way too smooth. Explain yourself!", "Enough talk. {t} is going down today."],
         "defend": ["Come at me all you want, {p}. I'm not Mafia and you know it!", "You picked the wrong target, {p}. Try again!"],
         "reply": ["Stop asking and start voting, {p}! Who's your suspect?"],
@@ -170,6 +182,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_doubt": ["{p}, that's weak. Try harder."],
     },
     "analytical": {
+        "opening": ["Good morning. Let's observe carefully and track patterns from the start.", "Morning all. Best to watch who speaks up and who stays silent."],
         "accuse": ["Looking at who said what, {t}'s story has gaps. That's a red flag.", "{t} changed their tune after the last round. That's a contradiction.", "Going by the pattern so far, {t} stands out."],
         "defend": ["Check the record, {p}: nothing I've said is inconsistent. Can you say the same?", "{p}, what specifically did I say that was suspicious?"],
         "reply": ["Let me look at the evidence first, {p}. Right now the data is thin."],
@@ -183,6 +196,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_doubt": ["I don't see evidence against {t} yet, {p}."],
     },
     "skeptical": {
+        "opening": ["Morning all. Everyone seems innocent right now... but someone isn't. 🧐", "Good morning. Let's see who acts natural and who's pretending."],
         "accuse": ["Why is nobody questioning {t}? Seems too convenient. 🧐", "Who benefits if {t} stays quiet? Just asking."],
         "defend": ["Why are you so quick to accuse me, {p}? That itself is suspicious."],
         "reply": ["Why do you ask, {p}? What's your angle?"],
@@ -194,6 +208,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_doubt": ["Are we sure about {t}, {p}? Seems too easy."],
     },
     "persuasive": {
+        "opening": ["Good morning everyone! If we stick together and communicate, Town wins this.", "Hey friends! Let's work as a team from day one."],
         "accuse": ["Friends, think about it: {t} benefits most from the confusion. Let's talk about it."],
         "defend": ["Let's stay calm, {p}. Burning an innocent hurts all of us - including you."],
         "reply": ["Great question, {p}. Let's work it out together."],
@@ -207,6 +222,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_agree": ["Good point, {p}. I think the town should consider {t} seriously."],
     },
     "reactive": {
+        "opening": ["Good morning everyone!! Here we go, so excited and nervous! 😬", "omg morning all! Let's find the Mafia quick!!"],
         "accuse": ["WAIT. {t}?! That's so sketchy! 😳", "Okay but {t}?? That is SO suspicious!"],
         "defend": ["WHAT?! Me?! {p}, no way! 😤", "Excuse me?! I'm Town, {p}!!"],
         "reply": ["omg {p}, I literally don't know yet!!"],
@@ -220,6 +236,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_doubt": ["hold on {p}, {t}?? really??"],
     },
     "strategic": {
+        "opening": ["Morning. Early information is key today. Let's see how everyone opens.", "Good morning team. Let's stay coordinated and watch reactions."],
         "accuse": ["If we narrow it down, {t} fits the Mafia profile best. Let's coordinate."],
         "defend": ["{p}, think strategically: eliminating me helps the Mafia. Let's not."],
         "reply": ["Let's compare lists, {p}. If we overlap, we vote together."],
@@ -232,6 +249,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_agree": ["That fits the plan, {p}. {t} is a good target."],
     },
     "unpredictable": {
+        "opening": ["Morning town! Coffee is brewing, chaos is pending. Let's do this. 😏", "Hey everyone! One of you is Mafia and it's not me. Or is it? 🙃"],
         "accuse": ["Hot take: {t}. Don't ask me why yet. 😏", "My gut says {t}. My gut is also hungry, so who knows."],
         "defend": ["Plot twist: I'm innocent, {p}. Shocking, I know. 🙃"],
         "reply": ["Ask me again in five minutes, {p}. I might change my mind. 😅"],
@@ -244,6 +262,7 @@ P: dict[str, dict[str, list[str]]] = {
         "chime_doubt": ["{t}? Nah. ...Okay maybe. Convince me, {p}."],
     },
     "quiet": {
+        "opening": ["morning...", "hey everyone...", "morning all... watching."],
         "accuse": ["...I've been watching. {t} feels off."],
         "defend": ["not me, {p}. i'm town."],
         "reply": ["not sure yet, {p}..."],
@@ -320,6 +339,7 @@ def stylize(text: str, persona_key: str, rng: random.Random) -> str:
 # --------------------------------------------------------------------------- LLM helpers
 # Plain-language description of each intent, so the model understands the stance it must keep.
 INTENT_HINT = {
+    "opening": "say a friendly, casual opening or greeting at the start of the game without accusing anyone",
     "accuse": "publicly voice suspicion of the player named in the draft",
     "defend": "push back on someone who just accused you; stay in character and ask for evidence",
     "reply": "answer the person who just spoke to you, directly and briefly",
@@ -342,7 +362,7 @@ INTENT_HINT = {
     "dm_doubt": "doubt the suspicion they shared and ask why",
     "dm_accused": "react to being accused in private, denying it",
     "dm_lean": "share who you lean toward suspecting, without being sure",
-    "dm_default": "respond naturally to what they said",
+    "dm_default": "respond naturally and contextually to what they said in private",
 }
 
 _AI_TELL = re.compile(r"\b(as an ai|language model|i am an ai|i'?m an ai|i'?m a bot|i am a bot)\b", re.I)
@@ -353,7 +373,9 @@ def clean_llm_text(out, name: str, limit: int = 200) -> str:
     if not out:
         return ""
     line = next((ln.strip() for ln in str(out).splitlines() if ln.strip()), "")
-    line = re.sub(rf"^{re.escape(name)}\s*:\s*", "", line)  # "Alex: hello" -> "hello"
+    line = re.sub(rf"^{re.escape(name)}\s*:\s*", "", line, flags=re.I)  # "Alex: hello" -> "hello"
+    line = re.sub(r"^(?:To\s+\w+|DM\s+to\s+\w+|Private\s+to\s+\w+)\s*:\s*", "", line, flags=re.I)
+    line = re.sub(r"^[\[\(].*?[\]\)]\s*", "", line)  # "[To Alex] hello" -> "hello"
     line = line.strip().strip("\"'`").strip()
     line = line.replace("\U0001F480", "").strip()  # the skull is a secret Mafia command, never emit it
     line = " ".join(line.split())

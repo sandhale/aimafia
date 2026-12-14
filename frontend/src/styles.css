@@ -135,6 +135,7 @@ a { color: inherit; text-decoration: none; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-primary { color: var(--primary); } .t-accent { color: var(--accent); } .t-sky { color: var(--sky); }
 .t-sun { color: var(--sun); } .t-success { color: var(--success); } .t-muted { color: var(--muted-foreground); }
+.t-destructive { color: var(--destructive); }
 
 /* ------------------------------------------------------------------ logo */
 .logo { display: flex; align-items: center; gap: 0.75rem; }
@@ -343,6 +344,8 @@ a { color: inherit; text-decoration: none; }
 .bar { height: 0.4rem; background: var(--muted); border-radius: 999px; overflow: hidden; margin-top: 0.7rem; }
 .bar > i { display: block; height: 100%; background: var(--primary); transition: width 0.4s linear; }
 .shell.night .bar > i { background: var(--sky); }
+.shell.day-vote .bar > i, .timer-card.voting .bar > i { background: var(--destructive); }
+.timer-card.voting .timer, .timer-card.voting .phase-title-text, .shell.day-vote .timer-card .timer, .shell.day-vote .timer-card .phase-title-text { color: var(--destructive); }
 .vote-opt { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.55rem 0.75rem; border-radius: 1rem; border: 1px solid var(--border); background: color-mix(in oklab, var(--background) 30%, transparent); text-align: left; transition: border-color 0.15s, background 0.15s; }
 .vote-opt:hover:not(:disabled) { border-color: var(--accent); }
 .vote-opt.sel { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
