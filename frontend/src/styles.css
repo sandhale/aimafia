@@ -79,6 +79,35 @@ a { color: inherit; text-decoration: none; }
     radial-gradient(circle at 8% 50%, color-mix(in oklab, var(--primary) 5%, transparent), transparent 28rem),
     var(--background);
 }
+/* Daytime (day + voting) in an active game: light theme. Night keeps the default dark tokens. */
+.shell.light {
+  --background: oklch(97% 0.012 95);
+  --foreground: oklch(22% 0.04 245);
+  --card: oklch(100% 0 0);
+  --popover: oklch(100% 0 0);
+  --primary: oklch(52% 0.18 140);
+  --primary-foreground: oklch(98% 0.01 120);
+  --secondary: oklch(90% 0.04 220);
+  --secondary-foreground: oklch(25% 0.06 240);
+  --muted: oklch(94% 0.015 230);
+  --muted-foreground: oklch(45% 0.04 235);
+  --accent: oklch(58% 0.19 35);
+  --accent-foreground: oklch(98% 0.01 60);
+  --destructive: oklch(55% 0.21 25);
+  --border: oklch(86% 0.02 230);
+  --input: oklch(84% 0.025 230);
+  --sun: oklch(68% 0.16 80);
+  --sun-foreground: oklch(18% 0.05 80);
+  --sky: oklch(55% 0.13 225);
+  --sky-foreground: oklch(98% 0.01 220);
+  --success: oklch(58% 0.16 158);
+  --panel: oklch(100% 0 0);
+  --panel-raised: oklch(94.5% 0.015 230);
+  --shadow-panel: 0 14px 40px color-mix(in oklab, var(--foreground) 12%, transparent);
+  color-scheme: light;
+  color: var(--foreground);
+}
+.shell.light .avatar { color: oklch(20% 0.04 240); }
 .container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 1.25rem; }
 @media (min-width: 640px) { .container { padding: 0 2rem; } }
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 0; position: relative; z-index: 20; gap: 1rem; }

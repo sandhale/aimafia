@@ -66,7 +66,7 @@ export default function GameRoom({ state, send, clockOffset }: { state: GameStat
   };
 
   return (
-    <div className={`shell ${phase === "night" ? "night" : phase === "voting" ? "day-vote" : ""}`}>
+    <div className={`shell ${phase === "night" ? "night" : phase === "voting" ? "day-vote light" : "light"}`}>
       {banner && (
         <div className="banner" key={banner.key} role="status">
           {banner.text}
