@@ -40,7 +40,7 @@ Real environment variables always override the file. `.env` is git-ignored.
 | `MAFIA_DAY_SECONDS` | 180 | Day discussion length |
 | `MAFIA_VOTE_SECONDS` | 60 | Voting length |
 | `MAFIA_NIGHT_SECONDS` | 60 | Night length |
-| `MAFIA_NIGHT_MIN_SECONDS` | 8 | Earliest the night can end once all actions are in |
+| `MAFIA_NIGHT_MIN_SECONDS` | unset | Optional. If set, the night can end this many seconds in once all actions are in; unset = night always runs its full duration |
 | `MAFIA_ROLE_REVEAL_SECONDS` | 25 | Role reveal screen length |
 | `MAFIA_AI_PACE` | 1.0 | Multiplier on AI reaction delays (lower is faster) |
 | `LLM_API_KEY` | unset | Enables the optional LLM wording layer |

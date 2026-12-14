@@ -37,7 +37,9 @@ class Timings:
     day: float = 180.0
     vote: float = 60.0
     night: float = 60.0
-    night_min: float = 8.0
+    # None = the night always runs its full duration. Set a number (seconds) to let
+    # it end early once every night action is in.
+    night_min: Optional[float] = None
     # When every human is eliminated the game keeps going so they can spectate,
     # but at a faster pace.
     spectator_day: float = 45.0

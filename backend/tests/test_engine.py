@@ -258,8 +258,22 @@ def test_detective_investigation_is_private():
         g.night_action(ai[0].id, ai[3].id)  # only one investigation per night
 
 
-def test_night_ends_early_once_all_actors_done():
+def test_night_runs_full_duration_by_default():
     g, clock, host, ai = night_setup()
+    g.night_action(host.id, ai[5].id)
+    g.night_action(ai[0].id, ai[3].id)
+    g.night_action(ai[1].id, ai[2].id)
+    clock.advance(g.timings.night - 1)
+    g.tick()
+    assert g.phase == Phase.NIGHT
+    clock.advance(2)
+    g.tick()
+    assert g.phase == Phase.DAY
+
+
+def test_night_ends_early_when_night_min_configured():
+    g, clock, host, ai = night_setup()
+    g.timings.night_min = 8.0
     g.night_action(host.id, ai[5].id)
     g.night_action(ai[0].id, ai[3].id)
     g.night_action(ai[1].id, ai[2].id)

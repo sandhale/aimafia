@@ -302,7 +302,8 @@ class Game:
             elapsed = now - self.phase_started
             actors = self._night_actors()
             done = all(p.id in self.night.acted for p in actors)
-            if timed_out or (done and elapsed >= self.timings.night_min):
+            early = self.timings.night_min is not None and done and elapsed >= self.timings.night_min
+            if timed_out or early:
                 self._resolve_night()
                 return True
         return False
