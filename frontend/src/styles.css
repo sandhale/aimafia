@@ -85,7 +85,8 @@ a { color: inherit; text-decoration: none; }
   --foreground: oklch(22% 0.04 245);
   --card: oklch(100% 0 0);
   --popover: oklch(100% 0 0);
-  --primary: oklch(46% 0.16 142);
+  --primary: oklch(46% 0.1 190);
+  --doctor: oklch(46% 0.16 142);
   --primary-foreground: oklch(98% 0.01 120);
   --secondary: oklch(90% 0.04 220);
   --secondary-foreground: oklch(25% 0.06 240);
@@ -360,7 +361,7 @@ a { color: inherit; text-decoration: none; }
 .role-banner .ico { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.9rem; background: color-mix(in oklab, var(--background) 30%, transparent); flex-shrink: 0; }
 .role-banner.mafia { color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, transparent); border-color: color-mix(in oklab, var(--accent) 25%, transparent); }
 .role-banner.detective { color: var(--sky); background: color-mix(in oklab, var(--sky) 10%, transparent); border-color: color-mix(in oklab, var(--sky) 25%, transparent); }
-.role-banner.doctor { color: var(--primary); background: color-mix(in oklab, var(--primary) 10%, transparent); border-color: color-mix(in oklab, var(--primary) 25%, transparent); }
+.role-banner.doctor { color: var(--doctor); background: color-mix(in oklab, var(--doctor) 10%, transparent); border-color: color-mix(in oklab, var(--doctor) 25%, transparent); }
 .role-banner.town { color: var(--sun); background: color-mix(in oklab, var(--sun) 10%, transparent); border-color: color-mix(in oklab, var(--sun) 25%, transparent); }
 .note-box { background: color-mix(in oklab, var(--background) 45%, transparent); border-radius: 1rem; padding: 0.9rem 1rem; font-size: 0.85rem; font-weight: 700; line-height: 1.5; }
 .banner { position: fixed; left: 50%; top: 5.5rem; transform: translateX(-50%); z-index: 90; padding: 0.9rem 1.6rem; border-radius: 1.25rem; font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-panel); animation: banner-in 2.6s ease both; pointer-events: none; text-align: center; max-width: 92vw; }

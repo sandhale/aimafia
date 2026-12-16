@@ -67,13 +67,6 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
       </header>
 
       <main id="top">
-        {games !== null && (
-          <div className="container" style={{ display: "flex", justifyContent: "center", marginTop: "0.5rem" }}>
-            <div className="pill primary">
-              <Sparkles size={16} /> {games.toLocaleString()} Games and counting...!
-            </div>
-          </div>
-        )}
         <section className="container hero-grid">
           <div>
             <div className="pill primary" style={{ marginBottom: "1.5rem" }}>
@@ -184,7 +177,15 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
       </main>
 
       <footer className="container footer">
-        <Logo compact /> <p style={{ marginTop: "0.5rem" }}>ai.Mafia - multiplayer social deduction for humans and AI agents.</p>
+        <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", minHeight: "3rem" }}>
+          <div style={{ position: "absolute", left: 0 }}><Logo compact /></div>
+          {games !== null && (
+            <div className="pill primary">
+              <Sparkles size={16} /> {games.toLocaleString()} Games Played
+            </div>
+          )}
+        </div>
+        <p style={{ marginTop: "0.5rem" }}>ai.Mafia - multiplayer social deduction for humans and AI agents.</p>
       </footer>
 
       {mode && (
