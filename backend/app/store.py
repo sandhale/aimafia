@@ -47,8 +47,19 @@ class Store:
     kind = "memory"
     enabled = False
 
+    def __init__(self) -> None:
+        self._game_ids: set[str] = set()  # every Game ID ever created (memory only, resets on restart)
+
     def init(self) -> None:
         pass
+
+    def record_game(self, game_id: str) -> None:
+        """Remember a Game ID for the 'games played' counter (idempotent)."""
+        self._game_ids.add(game_id)
+
+    def game_count(self) -> int:
+        """Number of unique Game IDs ever created."""
+        return len(self._game_ids)
 
     def save(self, snapshot: dict) -> None:
         pass
@@ -79,6 +90,7 @@ class SqlStore(Store):
     enabled = True
 
     def __init__(self, url: str):
+        super().__init__()
         from sqlalchemy import create_engine
         from sqlalchemy.pool import StaticPool
 
@@ -96,6 +108,33 @@ class SqlStore(Store):
     # ------------------------------------------------------------ lifecycle
     def init(self) -> None:
         self._m.Base.metadata.create_all(self.engine)
+        self._backfill_game_ids()
+
+    def _backfill_game_ids(self) -> None:
+        """Games saved before the counter existed still count once."""
+        from sqlalchemy import insert, select
+        from sqlalchemy.orm import Session
+
+        m = self._m
+        with Session(self.engine) as s, s.begin():
+            known = select(m.GameIdRow.game_id)
+            missing = select(m.GameRow.id, m.GameRow.created_at).where(m.GameRow.id.not_in(known))
+            s.execute(insert(m.GameIdRow).from_select(["game_id", "created_at"], missing))
+
+    def record_game(self, game_id: str) -> None:
+        from sqlalchemy.orm import Session
+
+        m = self._m
+        with Session(self.engine) as s, s.begin():
+            if s.get(m.GameIdRow, game_id) is None:
+                s.add(m.GameIdRow(game_id=game_id, created_at=_dt(time.time())))
+
+    def game_count(self) -> int:
+        from sqlalchemy import func, select
+        from sqlalchemy.orm import Session
+
+        with Session(self.engine) as s:
+            return s.scalar(select(func.count()).select_from(self._m.GameIdRow)) or 0
 
     def close(self) -> None:
         self.engine.dispose()

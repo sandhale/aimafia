@@ -71,6 +71,12 @@ def health() -> dict:
     }
 
 
+@app.get("/api/stats")
+async def stats() -> dict:
+    """Public counter: unique Game IDs created so far."""
+    return {"games": await asyncio.to_thread(manager.store.game_count)}
+
+
 @app.post("/api/games")
 async def create_game(body: NameBody) -> dict:
     try:

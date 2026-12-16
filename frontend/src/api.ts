@@ -30,6 +30,12 @@ async function post(path: string, body: unknown) {
   return data as { gameId: string; playerId: string; token: string };
 }
 
+export async function getGameCount(): Promise<number> {
+  const res = await fetch("/api/stats");
+  if (!res.ok) throw new Error("Could not load stats.");
+  return ((await res.json()) as { games: number }).games;
+}
+
 export async function createGame(name: string): Promise<Session> {
   const r = await post("/api/games", { name });
   return { ...r, name };

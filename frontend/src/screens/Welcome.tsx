@@ -1,6 +1,6 @@
 import { ArrowRight, Bot, Eye, Flame, Info, MessageCircle, Moon, Play, ShieldCheck, Sparkles, Users, Vote } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { createGame, joinGame } from "../api";
+import { createGame, getGameCount, joinGame } from "../api";
 import type { Session } from "../types";
 import { Avatar, CREW, Dialog, Logo, ROLE_META } from "../ui";
 
@@ -20,6 +20,11 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [games, setGames] = useState<number | null>(null);
+
+  useEffect(() => {
+    getGameCount().then(setGames).catch(() => setGames(null));
+  }, []);
 
   useEffect(() => {
     if (initialCode) {
@@ -62,6 +67,13 @@ export default function Welcome({ initialCode, onSession }: { initialCode: strin
       </header>
 
       <main id="top">
+        {games !== null && (
+          <div className="container" style={{ display: "flex", justifyContent: "center", marginTop: "0.5rem" }}>
+            <div className="pill primary">
+              <Sparkles size={16} /> {games.toLocaleString()} Games and counting...!
+            </div>
+          </div>
+        )}
         <section className="container hero-grid">
           <div>
             <div className="pill primary" style={{ marginBottom: "1.5rem" }}>

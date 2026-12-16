@@ -36,6 +36,14 @@ def test_create_join_and_validation(client):
     assert j.status_code == 200
 
 
+def test_game_counter_counts_unique_games(client):
+    assert client.get("/api/stats").json() == {"games": 0}
+    client.post("/api/games", json={"name": "Sandip"})
+    s = client.post("/api/games", json={"name": "Rahul"}).json()
+    client.post(f"/api/games/{s['gameId']}/join", json={"name": "Asha"})  # joining is not a new game
+    assert client.get("/api/stats").json() == {"games": 2}
+
+
 def test_ws_rejects_bad_token(client):
     s = client.post("/api/games", json={"name": "Sandip"}).json()
     with pytest.raises(Exception):

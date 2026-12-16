@@ -246,6 +246,10 @@ class GameManager:
     def create(self, host_name: str):
         self.sweep()
         game = Game(self._new_id(), timings=Timings(**vars(self.timings)))
+        try:
+            self.store.record_game(game.id)
+        except Exception:
+            log.exception("could not record game id %s for the counter", game.id)
         host = game.add_human(host_name, host=True)
         room = Room(game, self.llm, self.pace, self.store)
         room.on_close = self._discard

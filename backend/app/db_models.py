@@ -32,6 +32,14 @@ class GameRow(Base):
     snapshot: Mapped[dict] = mapped_column(Json)
 
 
+class GameIdRow(Base):
+    """Every Game ID ever created. Kept after a game is stopped/deleted so the 'games played' counter never drops."""
+
+    __tablename__ = "game_ids"
+    game_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PlayerRow(Base):
     __tablename__ = "players"
     game_id: Mapped[str] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"), primary_key=True)

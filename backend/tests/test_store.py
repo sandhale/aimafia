@@ -219,6 +219,19 @@ def test_summary_endpoint_and_health(store):
         assert c.get("/api/games/MAF-000000/summary").status_code == 404
 
 
+
+def test_game_counter_survives_delete_and_backfills(store):
+    g, *_ = mid_game(seconds=5)
+    store.save(g.to_snapshot())  # saved before the counter existed
+    store.init()  # backfills
+    assert store.game_count() == 1
+    store.record_game("MAF-111111")
+    store.record_game("MAF-111111")  # idempotent
+    assert store.game_count() == 2
+    store.delete(g.id)  # a stopped game still counts
+    assert store.game_count() == 2
+
+
 def test_summary_without_database_is_404():
     main.manager = GameManager()
     with TestClient(main.app) as c:
